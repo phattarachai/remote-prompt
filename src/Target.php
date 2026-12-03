@@ -5,6 +5,7 @@ namespace Phattarachai\RemotePrompt;
 /**
  * One place a project is deployed: an ssh alias and the absolute path on that host, plus the user the app runs as
  * there (`run_as`), which `rh artisan` switches to so new log and cache files stay writable for the app.
+ * Both come from a committed .rh.json, so they are checked before ssh ever sees them.
  */
 final readonly class Target
 {
@@ -16,7 +17,13 @@ final readonly class Target
         public string $path,
         public string $env = 'production',
         public ?string $runAs = null,
-    ) {}
+    ) {
+        SshValue::host($host, "Target {$name}: host");
+
+        if ($runAs !== null) {
+            SshValue::user($runAs, "Target {$name}: run_as");
+        }
+    }
 
     /**
      * @param  array{name?: string, host: string, path: string, env?: string, run_as?: string|null}  $data
