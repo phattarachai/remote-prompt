@@ -32,15 +32,15 @@ final readonly class SshHost
     }
 
     /**
-     * The Host block as ssh config text.
+     * The Host block as ssh config text; a value with a line break is refused, since it would add a directive.
      */
     public function block(): string
     {
-        $lines = ['Host '.implode(' ', $this->aliases)];
+        $lines = ['Host '.SshValue::line(implode(' ', $this->aliases), 'Host')];
 
         foreach (['HostName' => $this->hostName, 'User' => $this->user, 'Port' => $this->port, 'IdentityFile' => $this->identityFile, 'ProxyCommand' => $this->proxyCommand] as $key => $value) {
             if ($value !== null && $value !== '') {
-                $lines[] = "    {$key} {$value}";
+                $lines[] = "    {$key} ".SshValue::line($value, $key);
             }
         }
 

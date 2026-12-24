@@ -33,17 +33,17 @@ final class Ssh
 
     public function interactive(string $host, string $script): int
     {
-        return $this->runner->tty(['ssh', ...self::options(), '-o', 'LogLevel=ERROR', '-t', $host, $script]);
+        return $this->runner->tty(['ssh', ...self::options(), '-o', 'LogLevel=ERROR', '-t', '--', self::host($host), $script]);
     }
 
     public function download(string $host, string $remote, string $local, bool $recursive = false): int
     {
-        return $this->runner->tty(['scp', ...self::options(), '-p', ...($recursive ? ['-r'] : []), "{$host}:{$remote}", $local]);
+        return $this->runner->tty(['scp', ...self::options(), '-p', ...($recursive ? ['-r'] : []), '--', self::host($host).":{$remote}", $local]);
     }
 
     public function upload(string $host, string $local, string $remote): int
     {
-        return $this->runner->tty(['scp', ...self::options(), '-p', $local, "{$host}:{$remote}"]);
+        return $this->runner->tty(['scp', ...self::options(), '-p', '--', $local, self::host($host).":{$remote}"]);
     }
 
     /**
@@ -51,7 +51,15 @@ final class Ssh
      */
     private static function batch(string $host, string $script): array
     {
-        return ['ssh', ...self::options(), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', $host, $script];
+        return ['ssh', ...self::options(), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '--', self::host($host), $script];
+    }
+
+    /**
+     * Checked again here (a host can also come from the command line) and always placed after `--`.
+     */
+    private static function host(string $host): string
+    {
+        return SshValue::host($host);
     }
 
     public static function quote(string $value): string

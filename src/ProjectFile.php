@@ -109,6 +109,7 @@ final class ProjectFile
     /**
      * The ssh config block the file describes for an alias, or null when it says nothing about it.
      * `gcp_iap` ({instance, project, zone}) rides Identity-Aware Proxy with gcloud's key; otherwise hostname/user/port.
+     * The file is committed, so every value is checked before it can become a line of ~/.ssh/config.
      */
     public function host(string $alias): ?SshHost
     {
@@ -118,20 +119,30 @@ final class ProjectFile
             return null;
         }
 
+        $field = fn (string $key) => "{$this->name()} hosts.{$alias}.{$key}";
+        $value = fn (string $key, callable $check) => isset($host[$key]) ? $check((string) $host[$key], $field($key)) : null;
+        $alias = SshValue::host($alias, $field('alias'));
+        $user = $value('user', SshValue::user(...));
         $iap = $host['gcp_iap'] ?? null;
 
         if (is_array($iap) && isset($iap['instance'])) {
-            $flags = implode('', array_map(fn (string $key) => isset($iap[$key]) ? " --{$key}={$iap[$key]}" : '', ['project', 'zone']));
+            $instance = SshValue::gcloudName((string) $iap['instance'], $field('gcp_iap.instance'));
+            $flags = implode('', array_map(fn (string $key) => isset($iap[$key]) ? " --{$key}=".SshValue::gcloudName((string) $iap[$key], $field("gcp_iap.{$key}")) : '', ['project', 'zone']));
 
             return new SshHost(
                 [$alias],
-                user: $host['user'] ?? null,
-                identityFile: $host['identity_file'] ?? '~/.ssh/google_compute_engine',
-                proxyCommand: "gcloud compute start-iap-tunnel {$iap['instance']} 22 --listen-on-stdin{$flags} --verbosity=error",
+                user: $user,
+                identityFile: $value('identity_file', SshValue::path(...)) ?? '~/.ssh/google_compute_engine',
+                proxyCommand: "gcloud compute start-iap-tunnel {$instance} 22 --listen-on-stdin{$flags} --verbosity=error",
             );
         }
 
-        return new SshHost([$alias], $host['hostname'] ?? null, $host['user'] ?? null, isset($host['port']) ? (string) $host['port'] : null, $host['identity_file'] ?? null);
+        return new SshHost([$alias], $value('hostname', SshValue::hostName(...)), $user, $value('port', SshValue::port(...)), $value('identity_file', SshValue::path(...)));
+    }
+
+    private function name(): string
+    {
+        return Home::contract($this->path);
     }
 
     public function save(): void
